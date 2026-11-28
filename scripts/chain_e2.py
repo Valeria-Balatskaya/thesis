@@ -154,11 +154,27 @@ if "e4" not in state:
            f"{len(dirs)} bundles, verify exit {rc}")
 
 # S5 A4 on 40 photos per victim ----------------------------------------------------------------------------------
-A4_EST = {"ours_v3": 8.0, "trustmark": 7.5, "wam": 9.0, "videoseal": 70.0}          # pilot hours x 2 photos x 1.2 variants
+A4_EST = {"ours_v3": 12.0, "trustmark": 11.0, "wam": 14.0, "videoseal": 90.0}      # 40 photos; smoke test: ours 18.6 min/photo
+ratios = []
 for v in VICTIMS:
-    step(f"a4/{v}", f"S5 A4 {v} (40 photos)", f"{OF}/e2_adaptive/a4_{v}.csv",
-         {"ATTACK": "a4", "VICTIM": v, "OFFSET": "20", "OUT_DIR": f"{OF}/e2_adaptive", "A4_SET": "e2"},
-         ["tests/test_owner_adaptive.py", "40"], A4_EST[v], stall=60)
+    key = f"a4/{v}"
+    if key not in state:
+        scale = sum(ratios) / len(ratios) if ratios else 1.0
+        est = A4_EST[v] * scale
+        avail = (DEADLINE - dt.datetime.now()).total_seconds() / 3600 - 1.0
+        n = 40 if est <= avail else int(avail / (est / 40))
+        if n < 20:
+            pause(f"A4 {v}: only {avail:.1f} h left, {est:.1f} h needed for 40 photos (< 20 photos fit)")
+        if n < 40:                                   # reduce instead of idling; logged (deviation 9 extension)
+            status(f"S5 A4 {v}", f"reduced to {n} photos", f"projection {est:.1f} h for 40 photos > {avail:.1f} h available")
+        state[f"a4_n/{v}"] = n
+        save()
+    n = state[f"a4_n/{v}"]
+    h = step(key, f"S5 A4 {v} ({n} photos)", f"{OF}/e2_adaptive/a4_{v}.csv",
+             {"ATTACK": "a4", "VICTIM": v, "OFFSET": "20", "OUT_DIR": f"{OF}/e2_adaptive", "A4_SET": "e2"},
+             ["tests/test_owner_adaptive.py", str(n)], A4_EST[v] * (n / 40) * (sum(ratios) / len(ratios) if ratios else 1.0), stall=60)
+    if h:
+        ratios.append(h / (A4_EST[v] * n / 40))
 status("S5 A4", "complete", "4 victims x 40 photos")
 
 # S6 A1 / A2 at 60 photos per victim, only if time remains ---------------------------------------------------------
