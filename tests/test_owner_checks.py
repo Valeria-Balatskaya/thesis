@@ -53,7 +53,7 @@ OUT = os.environ.get("OUT_DIR", f"output/owner_forensics/{'sanity' if MODE == 's
 os.makedirs(OUT, exist_ok=True)
 ROWS = f"{OUT}/{VICTIM}.csv"
 
-systems = [of.load_system(n) for n in of.SYSTEMS]
+systems = of.defender_systems()
 victim = of.load_system(VICTIM)
 SET = "pilot" if MODE == "sanity" else "e2null"
 manifest = list(csv.DictReader(open(f"data_manifests/owner_forensics_{SET}.csv")))
@@ -65,7 +65,7 @@ else:
 
 FIELDS = ["mode", "victim", "image", "base", "case", "thief", "level", "post", "blind", "informed_z", "informed", "peel_ok",
           "peel_only", "marks", "thief_read", "order_read_z", "order_read", "order_claim_z", "order_claim", "order_read_raw_z", "order_claim_raw_z",
-          "presence_read_z", "presence_claim_z", "secs"]
+          "presence_read_z", "presence_claim_z", "n_tests", "decoys", "z_all", "secs"]
 done = set()
 if os.path.exists(ROWS):
     done = {(int(r["image"]), r["case"], r["thief"], r["level"], r["post"]) for r in csv.DictReader(open(ROWS))}
@@ -105,7 +105,9 @@ def log(case_name, idx, case, S, T, level, post, claim, secs=0.0, base=""):
                 "thief_read": tr, "order_read_z": f(ev.order_read_z), "order_read": int(ev.order_read),
                 "order_claim_z": f(ev.order_claim_z), "order_claim": int(ev.order_claim),
                 "order_read_raw_z": f(ev.order_read_raw_z), "order_claim_raw_z": f(ev.order_claim_raw_z),
-                "presence_read_z": f(ev.presence_read_z), "presence_claim_z": f(ev.presence_claim_z), "secs": round(secs, 1)})
+                "presence_read_z": f(ev.presence_read_z), "presence_claim_z": f(ev.presence_claim_z),
+                "n_tests": len(ev.tests), "decoys": ev.n_decoys,
+                "z_all": ";".join(f"{k}:{n}:{z:.2f}:{r:.2f}" for k, n, z, r in ev.tests), "secs": round(secs, 1)})
 
 
 t0 = time.time()

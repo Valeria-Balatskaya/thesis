@@ -58,7 +58,7 @@ TMP = tempfile.mkdtemp(prefix="of_adaptive_")
 
 manifest = list(csv.DictReader(open("data_manifests/owner_forensics_e2pos.csv")))
 sample = sorted(int(i) for i in np.random.default_rng(4242).permutation(len(manifest))[OFFSET:OFFSET + N])
-systems = [of.load_system(n) for n in of.SYSTEMS]
+systems = of.defender_systems()
 victim = of.load_system(VICTIM)
 thieves = [of.load_system(n) for n in THIEVES]
 
@@ -172,9 +172,13 @@ def attack_variants():
 
 def denoisers():
     from src import modern_attacks as ma
-    d = {"nlmeans": lambda a: cv2.fastNlMeansDenoisingColored(a, None, 3, 3, 5, 15),
-         "vae": lambda a: via_file(ma.regenerate_vae, a)}
-    for sgt in (0.1, 0.2, 0.3):
+    # A4_SET=pilot: the pilot set (img2img 0.1 / 0.2 / 0.3); e2 (default): deviation 8, parameters in docs/e2_a4_params.md
+    d = {"nlmeans": lambda a: cv2.fastNlMeansDenoisingColored(a, None, 3, 3, 5, 15)}
+    if os.environ.get("A4_SET", "e2") == "e2":
+        d["nlmeans_weak"] = lambda a: cv2.fastNlMeansDenoisingColored(a, None, 0.75, 0.75, 5, 15)
+    d["vae"] = lambda a: via_file(ma.regenerate_vae, a)
+    sg = (0.1, 0.2, 0.3) if os.environ.get("A4_SET", "e2") == "pilot" else (0.05, 0.1, 0.2)
+    for sgt in sg:
         d[f"img2img{sgt}"] = (lambda s: lambda a: via_file(ma.img2img, a, strength=s))(sgt)
     return d
 
@@ -220,7 +224,7 @@ for n_done, idx in enumerate(sample, 1):
             run(case, idx, meta, T, "random_strength", lv, "jpeg70", of.jpeg(S0), m_t, robust=True)
         if "trustmark" in THIEVES:                              # unknown strength AND another model variant
             default_tm = of.load_system("trustmark")
-            ext = systems + [tm_variant(v) for v in "BCP"]
+            ext = systems if any(x.name == "trustmark_B" for x in systems) else systems + [tm_variant(v) for v in "BCP"]
             for v in "BCP":
                 T = tm_variant(v)
                 m_t = T.thief_message(idx)

@@ -43,7 +43,7 @@ start = int(sys.argv[1]) if len(sys.argv) > 2 else 0
 end = int(sys.argv[2]) if len(sys.argv) > 2 else len(manifest)
 end = min(end, len(manifest))
 
-systems = [of.load_system(n) for n in of.SYSTEMS]
+systems = of.defender_systems()
 victim = of.load_system(VICTIM)
 thieves = [of.load_system(n) for n in THIEVES]
 

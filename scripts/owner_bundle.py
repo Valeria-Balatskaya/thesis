@@ -42,7 +42,7 @@ def msg_from_json(m):
 
 def make(a):
     from src import owner_forensics as of
-    systems = [of.load_system(n) for n in of.SYSTEMS]
+    systems = of.defender_systems()
     victim = of.load_system(a.victim)
     manifest = list(csv.DictReader(open(f"data_manifests/owner_forensics_{a.set}.csv")))
     rng = np.random.default_rng(2024)
@@ -72,7 +72,7 @@ def make(a):
 
 def verify(a):
     from src import owner_forensics as of
-    systems = [of.load_system(n) for n in of.SYSTEMS]
+    systems = of.defender_systems()
     ok_all = True
     for d in a.bundles:
         b = json.load(open(f"{d}/bundle.json"))

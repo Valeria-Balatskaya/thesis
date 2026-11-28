@@ -145,6 +145,9 @@ def load_system(name: str) -> System:
         elif name == "trustmark":
             from src.baselines import TrustMarkBaseline
             _CACHE[name] = TrustMarkSystem(TrustMarkBaseline())
+        elif name in ("trustmark_B", "trustmark_C", "trustmark_P"):
+            from src.baselines import TrustMarkBaseline
+            _CACHE[name] = TrustMarkSystem(TrustMarkBaseline(model_type=name[-1]))
         elif name == "wam":
             from src.baselines import WAMBaseline
             _CACHE[name] = BitsSystem(WAMBaseline())
@@ -154,6 +157,21 @@ def load_system(name: str) -> System:
         else:
             raise ValueError(name)
     return _CACHE[name]
+
+
+# The defender's public decoders. "final" = deviation 7 (28 Nov 2026): TrustMark Q, B, C and P are all tried and
+# the defender regenerates only with variants whose own decoder reads a valid message; "pilot" = the four systems
+# of the E1 / null / adaptive pilots (OF_DEFENDER=pilot reproduces them).
+DEFENDER_FINAL = ("ours_v3", "trustmark", "trustmark_B", "trustmark_C", "trustmark_P", "wam", "videoseal")
+
+
+def defender_systems(kind: str | None = None) -> list:
+    kind = kind or os.environ.get("OF_DEFENDER", "final")
+    return [load_system(n) for n in (SYSTEMS if kind == "pilot" else DEFENDER_FINAL)]
+
+
+def family(name: str) -> str:
+    return name.split("_")[0]
 
 
 # ─── 1. informed check ────────────────────────────────────────────
@@ -199,7 +217,7 @@ def find_marks(suspect: np.ndarray, systems: list, victim: System, i: int, skip:
         msg = s.foreign_read(suspect)
         if msg is None:
             continue
-        if s.name == victim.name and victim.same(msg, victim.message(i)):
+        if family(s.name) == family(victim.name) and victim.same(msg, victim.message(i)):
             continue
         marks.append((s, msg))
     return marks
@@ -332,6 +350,8 @@ class Evidence:
     order_claim_raw_z: float | None = None
     presence_read_z: float | None = None      # thief-presence / message-specificity z of the best mark
     presence_claim_z: float | None = None
+    tests: list | None = None                 # every z that was compared with the threshold: (kind, system, z, raw z)
+    n_decoys: int = 0
 
     @property
     def order_read(self) -> bool:
@@ -421,11 +441,13 @@ class Case:
         pl = peel(suspect, self.victim, self.i, self.systems, marks=marks, rounds=peel_rounds)
         rz = rt = rraw = rpres = None
         scale = None
+        tests = [("informed", self.victim.name, inf["z"], inf["z"])]
         if run_order:
             for s, msg in marks:
                 r = self.bank(s, msg).test(suspect)
                 pz = self.presence(s, msg, suspect)
                 zc = min(r["z"], pz) if presence_gate else r["z"]
+                tests.append(("order_read", s.name, zc, r["z"]))
                 if rz is None or zc > rz:
                     rz, rt, scale, rraw, rpres = zc, r["t"], r["scale"], r["z"], pz
         cz = ct = craw = cpres = None
@@ -433,10 +455,11 @@ class Case:
             r = self.bank(*thief_claim).test(suspect)
             cpres = self.presence(thief_claim[0], thief_claim[1], suspect)
             cz, ct, craw = (min(r["z"], cpres) if presence_gate else r["z"]), r["t"], r["z"]
+            tests.append(("order_claim", thief_claim[0].name, cz, craw))
             scale = scale if scale is not None else r["scale"]
         return Evidence(informed_z=inf["z"], informed=inf["z"] >= Z_THRESHOLD, peel_ok=pl["ok"],
                         peel_blind=pl["blind"], peel_scale=pl["scale"],
                         marks=[(s.name, s.key(m)) for s, m in marks], raw_marks=marks,
                         order_read_z=rz, order_read_t=rt, order_claim_z=cz, order_claim_t=ct,
                         order_scale=scale, order_read_raw_z=rraw, order_claim_raw_z=craw,
-                        presence_read_z=rpres, presence_claim_z=cpres)
+                        presence_read_z=rpres, presence_claim_z=cpres, tests=tests, n_decoys=len(self.copies) - 1)

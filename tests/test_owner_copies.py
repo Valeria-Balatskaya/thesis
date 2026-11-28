@@ -35,7 +35,7 @@ ROWS = f"{OUT}/{VICTIM}.csv"
 
 manifest = list(csv.DictReader(open("data_manifests/owner_forensics_e2pos.csv")))
 sample = sorted(np.random.default_rng(5151).choice(len(manifest), size=min(N, len(manifest)), replace=False))
-systems = [of.load_system(n) for n in of.SYSTEMS]
+systems = of.defender_systems()
 victim = of.load_system(VICTIM)
 
 FIELDS = ["victim", "image", "source", "thief", "level", "post", "leaked", "named_informed", "max_z_informed",
