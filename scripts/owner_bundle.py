@@ -65,6 +65,7 @@ def make(a):
         json.dump({"victim": a.victim, "image_index": int(idx), "thief": T.name, "thief_level": level,
                    "thief_message": msg_to_json(T, m_t), "null_case": bool(a.null),
                    "n_decoys": of.N_DECOYS, "z_threshold": of.Z_THRESHOLD, "git": git,
+                   "defender": [s.name for s in systems],
                    "python": platform.python_version(), "platform": platform.platform(),
                    "decisions": summary(ev)}, open(f"{d}/bundle.json", "w"), indent=1)
         print(d, "restored" if ev.restored else "not restored", flush=True)
@@ -77,7 +78,7 @@ def verify(a):
     for d in a.bundles:
         b = json.load(open(f"{d}/bundle.json"))
         victim = of.load_system(b["victim"])
-        thief = of.load_system(next(s.name for s in systems if s.name.startswith(b["thief"].split("_")[0])))
+        thief = next(s for s in systems if s.name == b["thief"])
         O = np.asarray(Image.open(f"{d}/original.png").convert("RGB"))
         S = np.asarray(Image.open(f"{d}/suspect.png").convert("RGB"))
         case = of.Case(victim, b["image_index"], O, systems, b["n_decoys"])
