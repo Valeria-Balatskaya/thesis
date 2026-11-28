@@ -240,6 +240,37 @@ Each entry: date, what changed, why, and whether it was decided before or after 
      positives are not recomputed; E2 and everything after use the gate; the recall cost is measured in E2.
    - The sanity run is repeated from scratch; the null pilot and adaptive pilot start only if all four say
      SANITY OK. The gate can only remove claims, never add them, so C2 (false claims) cannot get worse.
+6. 2026-11-28, **decided by the author after the pilot (E1, sanity v2, null pilot, adaptive pilot), before any E2
+   data**: C2 stays as registered: z >= 4, D = 50 decoys, rule "0 false claims in >= 1,000 null photos per
+   victim". Decoys are NOT raised. Why this is written down: under a t(49) null the per-test tail is
+   P(z >= 4) = 1.07e-4 (normal 3.2e-5), so with about 6,000 null tests per victim 0.64 false claims are
+   expected and P(0) is about 53 %: the registered C2 passes only about half the time even if the procedure is
+   calibrated. Therefore, next to the pass/fail:
+   - per-test and per-photo false-claim rates with Wilson upper bounds;
+   - observed vs expected number of z >= 4 under t(49) (Poisson);
+   - a QQ plot of all null z against t(49);
+   - every null test's z values, decoy count and test count are logged (`output/owner_forensics/e2_null/`).
+   The deployed app uses 500 decoys (tail 3.7e-5 per test); the pilot control fire (ours_v3, SD img2img 0.2,
+   photo 241, TrustMark thief 1x, order-proof z = 4.06, thief dE 8.97) is reported as it happened.
+7. 2026-11-28, **before E2 data**: TrustMark variant sweep. The defender tries the TrustMark Q, B, C and P
+   decoders on every suspect and regenerates only with the variants whose own decoder reads a valid message
+   (none read: Q, the default, as before). Every extra test this creates is counted in the null denominators,
+   and the E2 nulls run exactly this final defence. The primary order proof is unchanged; the post-processing
+   tolerant order proof stays secondary (reported for WAM, where it matters).
+8. 2026-11-28, **before E2 data**: A4 gets two milder estimated-original attacks (SD img2img 0.05 and a
+   weaker NL-means), parameters fixed on pilot photos only, target thief dE about 1.5-2, then frozen
+   (`docs/e2_a4_params.md`). E2 A4 uses NL-means, weak NL-means, SD VAE, img2img 0.05 / 0.1 / 0.2 (img2img 0.3
+   is dropped: the pilot already shows it removes everything). If no E2 cell reaches dE <= 2, C4 is reported as
+   "not testable: every estimated-original attack tested costs dE > 2".
+9. 2026-11-28, **order and budget** (hard stop for compute 11 Dec 23:59, tables and figures 12-13 Dec, freeze
+   14 Dec): a. nulls, 4 victims (1,000 photos each, 6 tests per photo, final defence); b. positives, 150 photos
+   per victim, the first 10 photos per victim are timed and if the projection for all positives is over 4 days
+   it switches to 100 per victim (logged); c. E3 (wrong copy) and E4 (reproduction bundles); d. A4 on 40
+   photos per victim (pilot photos excluded); e. A1/A2 at 60 photos per victim only if time remains, otherwise
+   the 20-photo pilot results are final for A1/A2 and reported as such. The stages are chained automatically
+   and logged in `output/logs/owner_forensics/status.txt`. The chain pauses only if a sanity control fails, the
+   guarded runner cannot recover after 2 restarts, free disk drops below 10 GB, or a stage's projection passes
+   11 Dec. A false claim in the nulls is recorded and the run continues.
 
 ## 5. Real-world benchmark (with the capture protocol)
 
