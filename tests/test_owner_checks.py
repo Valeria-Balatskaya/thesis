@@ -55,7 +55,7 @@ ROWS = f"{OUT}/{VICTIM}.csv"
 
 systems = of.defender_systems()
 victim = of.load_system(VICTIM)
-SET = "pilot" if MODE == "sanity" else "e2null"
+SET = os.environ.get("SET") or ("pilot" if MODE == "sanity" else "e2null")
 manifest = list(csv.DictReader(open(f"data_manifests/owner_forensics_{SET}.csv")))
 N = int(sys.argv[1]) if len(sys.argv) > 1 else (10 if MODE == "sanity" else 100)
 if MODE == "sanity":

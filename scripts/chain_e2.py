@@ -109,6 +109,11 @@ for v in VICTIMS:
     prev = h or prev
 status("S1 nulls", "complete", "4 victims x 1,000 photos")
 
+# S1b deviation 11: t of every null test with z >= 3 that was run before t was logged (cheap, resumable, report only)
+for v in ("ours_v3", "trustmark"):
+    step(f"fill_t/{v}", f"S1b t for z >= 3 null tests {v}", f"{OF}/e2_null/{v}_t_fill.csv", {"VICTIM": v},
+         ["scripts/null_e2_fill_t.py", v], 0.5, stall=25)
+
 # S2 positives: time the first 10 photos per victim, then decide 150 or 100 --------------------------------------
 posenv = lambda v: {"VICTIM": v, "SET": "e2pos", "OUT_DIR": f"{OF}/e2_pos", "ORDER": "seeded"}
 for v in VICTIMS:
@@ -152,6 +157,13 @@ if "e4" not in state:
     save()
     status("S4 E4 bundles", "done" if rc == 0 and ok else "FAILED (recorded, continuing)",
            f"{len(dirs)} bundles, verify exit {rc}")
+
+# S4b deviation 11: fresh nulls on photos used nowhere before (1,000 for ours_v3, the first 300 for TrustMark), after the
+# positives (and E3/E4), before A4. Same test script as the E2 nulls, set e2fresh, own output folder.
+for v, n_f, est in (("ours_v3", 1000, 21.0), ("trustmark", 300, 7.0)):
+    step(f"fresh/{v}", f"S4b fresh null {v} ({n_f} photos)", f"{OF}/e2_fresh/{v}.csv",
+         {"MODE": "null", "VICTIM": v, "OUT_DIR": f"{OF}/e2_fresh", "ORDER": "seeded", "SET": "e2fresh"},
+         ["tests/test_owner_checks.py", str(n_f)], est)
 
 # S5 A4 on 40 photos per victim ----------------------------------------------------------------------------------
 A4_EST = {"ours_v3": 12.0, "trustmark": 11.0, "wam": 14.0, "videoseal": 90.0}      # 40 photos; smoke test: ours 18.6 min/photo
