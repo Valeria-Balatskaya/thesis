@@ -255,7 +255,14 @@ def peel(suspect: np.ndarray, victim: System, i: int, systems: list, marks: list
 # ─── 3. order proof ───────────────────────────────────────────────
 
 ORDER_Z = 4.0
+T_MIN = 0.25          # deviation 11 (30 Nov 2026): effect-size gate. t = 1 if the thief marked OUR copy, 0 if the leaked original
 PRESENCE_K = 24       # decoy thief messages for the presence test (deviation 5)
+
+
+def order_gate(z, t, t_min: float = T_MIN) -> bool:
+    """Deviation 11 on LOGGED values: z is the gated z (min of order z and presence z), t the order-proof t with the
+    fitted thief strength. Claim 'ours first' iff z >= ORDER_Z (so z_order >= 4 and z_pres >= 4) and t >= t_min."""
+    return z is not None and t is not None and z >= ORDER_Z and t >= t_min
 
 
 class ThiefBank:
@@ -360,6 +367,18 @@ class Evidence:
     @property
     def order_claim(self) -> bool:
         return self.order_claim_z is not None and self.order_claim_z >= ORDER_Z
+
+    @property
+    def order_read_gated(self) -> bool:              # deviation 11: z_order >= 4, z_pres >= 4 (both in the min) and t >= T_MIN
+        return self.order_read and self.order_read_t is not None and self.order_read_t >= T_MIN
+
+    @property
+    def order_claim_gated(self) -> bool:
+        return self.order_claim and self.order_claim_t is not None and self.order_claim_t >= T_MIN
+
+    @property
+    def restored_gated(self) -> bool:                # the registered rule with the t gate on the order proof
+        return self.informed or self.peel_ok or self.order_read_gated
 
     @property
     def restored(self) -> bool:                      # primary (pre-registered): informed or peel-off or order (decoder-read)

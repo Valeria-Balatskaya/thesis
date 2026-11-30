@@ -65,7 +65,7 @@ thieves = [of.load_system(n) for n in THIEVES]
 FIELDS = ["attack", "victim", "image", "source", "thief", "variant", "level", "post", "dE_O", "retrieved", "blind",
           "informed_z", "informed", "peel_ok", "peel_rounds3", "marks", "thief_read", "order_read_z", "order_read",
           "order_claim_z", "order_claim", "order_scale", "order_rob_read_z", "order_rob_claim_z", "restored",
-          "restored_rob", "defender", "extra", "secs"]
+          "restored_rob", "defender", "extra", "secs", "order_read_t", "order_claim_t"]
 done = set()
 if os.path.exists(ROWS):
     done = {(int(r["image"]), r["thief"], r["variant"], r["level"], r["post"]) for r in csv.DictReader(open(ROWS))}
@@ -117,7 +117,9 @@ def log(case, idx, meta, T, variant, level, post, S, ev, dE, m_t, retrieved, sec
                 "order_rob_read_z": f(rrz), "order_rob_claim_z": f(rcz),
                 "restored": 0 if ev is None else int(ev.restored),
                 "restored_rob": 0 if ev is None else int(bool(informed_or_peel) or (rrz is not None and rrz >= of.ORDER_Z)),
-                "defender": defender, "extra": extra, "secs": round(secs, 1)})
+                "defender": defender, "extra": extra, "secs": round(secs, 1),
+                "order_read_t": "" if ev is None or ev.order_read_t is None else f(ev.order_read_t, 3),
+                "order_claim_t": "" if ev is None or ev.order_claim_t is None else f(ev.order_claim_t, 3)})
 
 
 REGISTRY = {s.name for s in systems}

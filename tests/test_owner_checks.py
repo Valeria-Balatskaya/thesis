@@ -62,6 +62,8 @@ if MODE == "sanity":
     sample = sorted(np.random.default_rng(909).choice(len(manifest), size=N, replace=False))
 else:
     sample = list(range(N))
+    if os.environ.get("ORDER") == "seeded":          # manifests are sorted by source: seeded random order (E2 nulls)
+        sample = [int(i) for i in np.random.default_rng(1234).permutation(len(manifest))[:N]]
 
 FIELDS = ["mode", "victim", "image", "base", "case", "thief", "level", "post", "blind", "informed_z", "informed", "peel_ok",
           "peel_only", "marks", "thief_read", "order_read_z", "order_read", "order_claim_z", "order_claim", "order_read_raw_z", "order_claim_raw_z",
@@ -71,6 +73,14 @@ if os.path.exists(ROWS):
     done = {(int(r["image"]), r["case"], r["thief"], r["level"], r["post"]) for r in csv.DictReader(open(ROWS))}
 fh = open(ROWS, "a", newline="")
 w = csv.DictWriter(fh, fieldnames=FIELDS)
+# deviation 11: t of the order proof goes into a side file (the main CSV header stays as it was, it is joined by
+# image/case/thief/level/post); duplicates after a restart: the last row wins
+ROWS_T = ROWS[:-4] + "_t.csv"
+FIELDS_T = ["image", "case", "thief", "level", "post", "order_read_t", "order_claim_t", "order_scale", "read_gated", "claim_gated"]
+fht = open(ROWS_T, "a", newline="")
+wt = csv.DictWriter(fht, fieldnames=FIELDS_T)
+if os.path.getsize(ROWS_T) == 0:
+    wt.writeheader()
 if os.path.getsize(ROWS) == 0:
     w.writeheader()
 
@@ -98,6 +108,11 @@ def log(case_name, idx, case, S, T, level, post, claim, secs=0.0, base=""):
         m_t = T.thief_message(idx)
         tr = int(any(s.name == T.name and T.same(m, m_t) for s, m in ev.raw_marks))
     f = lambda v: "" if v is None else round(v, 2)
+    wt.writerow({"image": idx, "case": case_name, "thief": T.name if T else "none", "level": level if T else "", "post": post,
+                 "order_read_t": "" if ev.order_read_t is None else round(ev.order_read_t, 4), "order_claim_t": "" if ev.order_claim_t is None else round(ev.order_claim_t, 4),
+                 "order_scale": "" if ev.order_scale is None else round(ev.order_scale, 3),
+                 "read_gated": int(ev.order_read_gated), "claim_gated": int(ev.order_claim_gated)})
+    fht.flush()
     w.writerow({"mode": MODE, "victim": VICTIM, "image": idx, "base": base, "case": case_name, "thief": T.name if T else "none",
                 "level": level if T else "", "post": post, "blind": int(victim.read_ok(S, case.i)),
                 "informed_z": f(ev.informed_z), "informed": int(ev.informed), "peel_ok": int(ev.peel_ok),

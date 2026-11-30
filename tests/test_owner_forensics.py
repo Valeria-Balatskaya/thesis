@@ -39,9 +39,15 @@ os.makedirs(OUT, exist_ok=True)
 ROWS = f"{OUT}/{VICTIM}.csv"
 
 manifest = list(csv.DictReader(open(f"data_manifests/owner_forensics_{SET}.csv")))
+# ORDER=seeded: photos in a seeded random order instead of manifest order (the manifests are sorted by source:
+# own, ABO, COCO). E2 positives exclude the 20 adaptive-pilot photos (A4 parameters were fixed on them).
+order = list(range(len(manifest)))
+if os.environ.get("ORDER") == "seeded":
+    pilot20 = {int(i) for i in np.random.default_rng(4242).permutation(len(manifest))[:20]} if SET == "e2pos" else set()
+    order = [int(i) for i in np.random.default_rng(1234).permutation(len(manifest)) if int(i) not in pilot20]
 start = int(sys.argv[1]) if len(sys.argv) > 2 else 0
 end = int(sys.argv[2]) if len(sys.argv) > 2 else len(manifest)
-end = min(end, len(manifest))
+end = min(end, len(order))
 
 systems = of.defender_systems()
 victim = of.load_system(VICTIM)
@@ -82,7 +88,8 @@ def row(idx, meta, kind, T, level, post, S, ev, dE, m_t, secs):
 
 
 t0 = time.time()
-for idx in range(start, end):
+for k in range(start, end):
+    idx = int(order[k])
     meta = manifest[idx]
     O = np.asarray(Image.open(f"data/owner_forensics/{SET}/{meta['file']}").convert("RGB"))
     if SET == "e2null":
@@ -129,8 +136,8 @@ for idx in range(start, end):
                     ev = case.evidence(S, thief_claim=(T, m_t))
                     row(idx, meta, "pos", T, lv, p, S, ev, dE, m_t, time.time() - tc)
             fh.flush()
-    n_done = idx - start + 1
-    if n_done % 5 == 0 or idx == end - 1:
+    n_done = k - start + 1
+    if n_done % 5 == 0 or k == end - 1:
         print(f"{VICTIM} {SET}: {n_done}/{end - start} photos ({time.time() - t0:.0f}s)", flush=True)
 fh.close()
 

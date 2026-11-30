@@ -271,6 +271,29 @@ Each entry: date, what changed, why, and whether it was decided before or after 
    and logged in `output/logs/owner_forensics/status.txt`. The chain pauses only if a sanity control fails, the
    guarded runner cannot recover after 2 restarts, free disk drops below 10 GB, or a stage's projection passes
    11 Dec. A false claim in the nulls is recorded and the run continues.
+11. 2026-11-30, **effect-size gate on the order proof (decided before any WAM- or Video Seal-victim null result
+   was looked at; the ours_v3 and TrustMark nulls informed it)**. Cause: 3 / 1,000 ours_v3 null photos and 2 / ~890
+   TrustMark photos had an order-proof false claim (WAM thief 4 of 5, Video Seal 1 of 5, z 4.02-4.30). In the four cases
+   re-run (`scripts/diag_order_tail.py`, 5 + 1 photos) the thief's message was read exactly, the strength fitted
+   correctly and t of our copy was ~0 (-0.001, 0.030, 0.079): the thief marked the clean original, the test only found
+   that our copy sits 4 SD above decoys whose own t values are tiny (and, for WAM, right-skewed; WAM nulls SD 1.09,
+   3 events at z >= 4 vs 0.11 expected under t(49), Poisson p 0.0002; the other thieves fit t(49)).
+   - **Rule:** claim "ours first" only if z_order >= 4, z_pres >= 4 **and t >= 0.25** (t with the fitted thief
+     strength; t = 1 if the thief marked our copy, 0 if the leaked original). Implemented as `owner_forensics.T_MIN`,
+     `Evidence.order_read_gated / order_claim_gated / restored_gated`, `owner_forensics.order_gate(z, t)` for logged
+     values. **0.25 is fixed and will not change whatever the new events show.** Margin: in the E1 pilot every
+     fired order proof had t >= 0.38 (5th percentile 0.59-0.80 by thief; reported again in the final tables).
+   - **The registered rule stays primary and is reported unchanged**; the gated rule is reported next to it
+     everywhere (nulls, positives, A1/A2/A4 where t is logged: the null runs write `<victim>_t.csv`, the adaptive
+     runs have `order_read_t / order_claim_t` columns). E2 nulls of ours_v3 and the first ~890 TrustMark photos have no
+     logged t; it is recomputed for every test with z >= 3 (`scripts/null_e2_fill_t.py`) and the gate counts only
+     those (a test with z < 3 cannot reach z >= 4).
+   - **Validation:** the WAM and Video Seal victim E2 nulls are a fresh test of the gate for those victims. For
+     ours_v3 and TrustMark: fresh nulls on new photos used nowhere before (1,000 for ours_v3, the first 300 of them for
+     TrustMark), run after the positives and E3/E4 and before A4 (`data_manifests/owner_forensics_e2fresh.csv`).
+     Positives: recall of both rules.
+   - **Budget:** if the fresh nulls push the plan past 11 Dec, the Video Seal A4 photos are cut first (to 20-30);
+     the two mild A4 variants stay for C4.
 
 ## 5. Real-world benchmark (with the capture protocol)
 
