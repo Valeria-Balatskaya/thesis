@@ -8,8 +8,8 @@
 # resumable per photo.
 #
 # Stages: S0 sanity (final defender, 6 photos/victim) -> S1 nulls (1,000 photos, 4 victims) -> S2 positives (10-photo
-# timing probe per victim, 150 photos or 100 if the projection is > 4 days) -> S3 E3 -> S4 E4 -> S5 A4 (40 photos)
-# -> S6 A1/A2 at 60 photos per victim, only what fits before the deadline.
+# timing probe per victim, 150 photos or 100 if the projection is > 4 days) -> S3 E3 (8 h cap) -> S4 E4 -> S4b fresh nulls (ours_v3)
+# (deviation 12: A4 and A1/A2 at scale and the TrustMark fresh nulls are not run).
 #   caffeinate -dims .venv/bin/python scripts/chain_e2.py
 
 import datetime as dt
@@ -133,10 +133,13 @@ for v in VICTIMS:
          ["tests/test_owner_forensics.py", "10", str(n_pos)], est)
 status("S2 positives", "complete", f"4 victims x {n_pos} photos")
 
-# S3 E3 wrong copy ------------------------------------------------------------------------------------------------
+# S3 E3 wrong copy, deviation 12: capped at 8 h in total (2 h per victim), as many photos as fit (prefix of one fixed
+# permutation, tests/test_owner_copies.py; at most 200 photos)
+E3_BUDGET_H = 8.0
 for v in VICTIMS:
-    step(f"e3/{v}", f"S3 E3 {v}", f"{OF}/e2_copies/{v}.csv", {"VICTIM": v, "OUT_DIR": f"{OF}/e2_copies"},
-         ["tests/test_owner_copies.py", "60"], 1.6)
+    step(f"e3/{v}", f"S3 E3 {v} (budget {E3_BUDGET_H / 4:.0f} h)", f"{OF}/e2_copies/{v}.csv",
+         {"VICTIM": v, "OUT_DIR": f"{OF}/e2_copies", "TIME_BUDGET_H": str(E3_BUDGET_H / 4)},
+         ["tests/test_owner_copies.py", "200"], E3_BUDGET_H / 4)
 
 # S4 E4 reproduction bundles --------------------------------------------------------------------------------------
 if "e4" not in state:
@@ -158,43 +161,11 @@ if "e4" not in state:
     status("S4 E4 bundles", "done" if rc == 0 and ok else "FAILED (recorded, continuing)",
            f"{len(dirs)} bundles, verify exit {rc}")
 
-# S4b deviation 11: fresh nulls on photos used nowhere before (1,000 for ours_v3, the first 300 for TrustMark), after the
-# positives (and E3/E4), before A4. Same test script as the E2 nulls, set e2fresh, own output folder.
-for v, n_f, est in (("ours_v3", 1000, 21.0), ("trustmark", 300, 7.0)):
-    step(f"fresh/{v}", f"S4b fresh null {v} ({n_f} photos)", f"{OF}/e2_fresh/{v}.csv",
-         {"MODE": "null", "VICTIM": v, "OUT_DIR": f"{OF}/e2_fresh", "ORDER": "seeded", "SET": "e2fresh"},
-         ["tests/test_owner_checks.py", str(n_f)], est)
+# S4b deviation 11 + 12: fresh nulls on 1,000 photos used nowhere before, ours_v3 only (the TrustMark fresh nulls are cut:
+# its gated result is reported as "gate derived on these data"). After the positives, E3 and E4.
+step("fresh/ours_v3", "S4b fresh null ours_v3 (1000 photos)", f"{OF}/e2_fresh/ours_v3.csv",
+     {"MODE": "null", "VICTIM": "ours_v3", "OUT_DIR": f"{OF}/e2_fresh", "ORDER": "seeded", "SET": "e2fresh"},
+     ["tests/test_owner_checks.py", "1000"], 21.0)
 
-# S5 A4 on 40 photos per victim ----------------------------------------------------------------------------------
-A4_EST = {"ours_v3": 12.0, "trustmark": 11.0, "wam": 14.0, "videoseal": 90.0}      # 40 photos; smoke test: ours 18.6 min/photo
-ratios = []
-for v in VICTIMS:
-    key = f"a4/{v}"
-    if key not in state:
-        scale = sum(ratios) / len(ratios) if ratios else 1.0
-        est = A4_EST[v] * scale
-        avail = (DEADLINE - dt.datetime.now()).total_seconds() / 3600 - 1.0
-        n = 40 if est <= avail else int(avail / (est / 40))
-        if n < 20:
-            pause(f"A4 {v}: only {avail:.1f} h left, {est:.1f} h needed for 40 photos (< 20 photos fit)")
-        if n < 40:                                   # reduce instead of idling; logged (deviation 9 extension)
-            status(f"S5 A4 {v}", f"reduced to {n} photos", f"projection {est:.1f} h for 40 photos > {avail:.1f} h available")
-        state[f"a4_n/{v}"] = n
-        save()
-    n = state[f"a4_n/{v}"]
-    h = step(key, f"S5 A4 {v} ({n} photos)", f"{OF}/e2_adaptive/a4_{v}.csv",
-             {"ATTACK": "a4", "VICTIM": v, "OFFSET": "20", "OUT_DIR": f"{OF}/e2_adaptive", "A4_SET": "e2"},
-             ["tests/test_owner_adaptive.py", str(n)], A4_EST[v] * (n / 40) * (sum(ratios) / len(ratios) if ratios else 1.0), stall=60)
-    if h:
-        ratios.append(h / (A4_EST[v] * n / 40))
-status("S5 A4", "complete", "4 victims x 40 photos")
-
-# S6 A1 / A2 at 60 photos per victim, only if time remains ---------------------------------------------------------
-PILOT_H = {"a1": {"ours_v3": 1.0, "trustmark": 1.1, "wam": 2.0, "videoseal": 1.7},
-           "a2": {"ours_v3": 0.75, "trustmark": 0.9, "wam": 0.95, "videoseal": 1.0}}
-for atk in ("a1", "a2"):
-    for v in VICTIMS:
-        step(f"{atk}/{v}", f"S6 {atk.upper()} {v} (60 photos)", f"{OF}/e2_adaptive/{atk}_{v}.csv",
-             {"ATTACK": atk, "VICTIM": v, "OFFSET": "20", "OUT_DIR": f"{OF}/e2_adaptive"},
-             ["tests/test_owner_adaptive.py", "60"], PILOT_H[atk][v] * 3 * 1.1, stall=50, optional=True)
-status("E2 chain", "CHAIN COMPLETE", "")
+# Deviation 12: A4 (all variants) and A1/A2 at scale are cut; the pilot results stand.
+status("E2 chain", "CHAIN COMPLETE", "deviation 12: A4, A1/A2 at scale and TrustMark fresh nulls not run")

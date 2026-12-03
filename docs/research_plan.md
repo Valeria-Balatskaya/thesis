@@ -294,6 +294,23 @@ Each entry: date, what changed, why, and whether it was decided before or after 
      Positives: recall of both rules.
    - **Budget:** if the fresh nulls push the plan past 11 Dec, the Video Seal A4 photos are cut first (to 20-30);
      the two mild A4 variants stay for C4.
+12. 2026-12-03, **final compute plan (decided before any Video Seal positive, E3, E4 or fresh-null data):**
+   - **Order, in the chain:** (1) Video Seal positives, 150 photos; (2) fresh nulls for ours_v3 only, 1,000 new
+     photos used nowhere before; (3) E3 (wrong copy), capped at 8 h in total (2 h per victim, as many photos as fit,
+     a prefix of one fixed random permutation of the e2pos manifest, at most 200 photos); (4) E4 reproduction bundles.
+     In the chain file the order is positives -> E3 -> E4 -> fresh nulls; the content is the same.
+   - **Cut:** the TrustMark fresh nulls (TrustMark's gated result is reported with the note "gate derived on these
+     data"); all of A4 including the mild variants (C4 is reported as "not testable at dE <= 2; every pilot
+     estimated-original attack cost dE >= 2.7"); A1/A2 at scale (the pilot results stand, as agreed).
+   - **Informed check:** unchanged. Its false claims (WAM victim photo 439, Video Seal victim photo 861) are reported
+     next to the number expected for 50 decoys (t(49) tail, about 1e-4 per test), with the note that the app uses 500
+     decoys.
+   - **E3 sampling:** `tests/test_owner_copies.py` now takes the first N photos of a fixed permutation (seed 5151)
+     instead of a sorted random sample of size N, so that a run stopped by the time budget is still a random subset
+     (`TIME_BUDGET_H`). No E3 row existed when this changed.
+   - **Final report:** one table per criterion C1-C5 with the registered and the gated rule side by side; the t-gap
+     figure (null tests with z >= 3 against fired positives, gate at 0.25); then the chain and caffeinate are stopped.
+   - **Deadlines:** unchanged (compute stop 11 Dec 23:59).
 
 ## 5. Real-world benchmark (with the capture protocol)
 

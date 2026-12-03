@@ -34,7 +34,10 @@ os.makedirs(OUT, exist_ok=True)
 ROWS = f"{OUT}/{VICTIM}.csv"
 
 manifest = list(csv.DictReader(open("data_manifests/owner_forensics_e2pos.csv")))
-sample = sorted(np.random.default_rng(5151).choice(len(manifest), size=min(N, len(manifest)), replace=False))
+# Deviation 12: the photos come as a prefix of ONE fixed random permutation, so a run stopped by TIME_BUDGET_H still
+# holds a random subset and a larger N only appends photos (resumable).
+sample = [int(i) for i in np.random.default_rng(5151).permutation(len(manifest))[:N]]
+BUDGET_H = float(os.environ.get("TIME_BUDGET_H", "0")) or None
 systems = of.defender_systems()
 victim = of.load_system(VICTIM)
 
@@ -104,6 +107,9 @@ for n_done, idx in enumerate(sample, 1):
                     "z_true_order": "" if z_true_o is None else round(z_true_o, 2),
                     "thief_read": thief_read, "secs": round(time.time() - tt, 1)})
     fh.flush()
+    if BUDGET_H and time.time() - t0 > BUDGET_H * 3600:
+        print(f"{VICTIM}: time budget {BUDGET_H} h reached after {n_done} photos of this run", flush=True)
+        break
     if n_done % 5 == 0 or n_done == len(sample):
         print(f"{VICTIM}: {n_done}/{len(sample)} photos ({time.time() - t0:.0f}s)", flush=True)
 fh.close()
