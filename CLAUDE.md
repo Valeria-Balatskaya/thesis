@@ -313,6 +313,24 @@ overwrite 0.15, COCO+ABO). v3 as trained (strength 1.0) vs v2 at 0.7/0.3:
   phone photos (0/19 vs screen_photo 27/60); the plain `screenshot` simulation was too gentle. Messengers 20/20 blind.
 - Misses: 2 `page_screenshot` (copy 7005 white box on grey, 7012 red pen on white), 0 SIFT inliers -> retrieval fallback idea (roadmap D).
 
+## Owner-side forensics against re-watermarking (E1-E4, 2026-11-24 .. 12-08, branch feature/owner-forensics)
+Plan, criteria C1-C5 and deviations 1-12: `docs/research_plan.md` (section 4b); tables: `output/thesis/owner_forensics.md`
+(`scripts/owner_forensics_report.py`, figure `owner_forensics_tgap.png`); code `src/owner_forensics.py`, `tests/test_owner_*.py`,
+`scripts/chain_e2.py` (unattended chain, guarded runner), `scripts/owner_bundle.py` (reproduction bundles).
+Victim = owner's system (ours v3, TrustMark, WAM, Video Seal), thief = any of the four re-marking the owner's copy at 1-3x, clean / JPEG 70;
+defences = informed check (D=50 decoys, z>=4), peel-off, order proof (t = fitted thief strength; z vs decoys, presence gate).
+- **C1 PASS** (restored, thief dE<=2, 150 photos/victim): ours 99.9%, TrustMark 99.0%, WAM 97.6% (54 photos with low-dE cases), Video Seal 100%.
+- **C2 FAIL as registered** (needs 0 events at 1,000): ours 3/1000 (+1/1000 fresh photos), TrustMark 2, WAM 1, Video Seal 1. Six of the eight are order-proof
+  events where the thief marked the CLEAN original (t ~ 0, z 4.0-5.3, mostly WAM thief); two are informed-check events (WAM, Video Seal victims) = chance
+  for D=50 (0.64 expected per 6,000 tests; the app uses 500 decoys).
+- **Deviation 11 gate** (order proof also needs t >= 0.25, fixed before the WAM/Video Seal nulls): removes all 6 order events, costs 0 positives
+  (fired positives t >= 0.39, null z>=3 tests t <= 0.13). Gated C2: ours 0/2000 incl. fresh test, TrustMark 0/1000 (gate derived on these data),
+  WAM 1/1000, Video Seal 1/1000 (informed events, untouched by the gate). Not a fix for the informed-check tail.
+- **C3 PASS**: wrong copy 0 in E3 (61-90 photos per victim, 8 h cap). **C5 PASS**: 32 bundles reproduce, max |dz| 0 (same machine).
+- **C4 not testable at dE<=2**: variant-mean dE of every pilot estimated-original attack >= 2.75; A4 at scale cut (deviation 12). Pilot cases with
+  dE<=2 are descriptive: thief wins ours 0/72, TrustMark 11/100, WAM 4/39, Video Seal 12/106 - an open limit.
+- Reproduce: `bash scripts/reproduce_all.sh` does NOT yet include these runs (E2 took ~14 days of wall-clock: nulls 4 x ~25 h, positives ~35 h, fresh 20 h).
+
 ## Working rules learned the hard way
 - The user runs the app on port 8000 with their own data in `app/data/`. Never delete or
   seed it. Test with `TRACEMARK_DATA=<other folder> uvicorn app.main:app --port 8765`.

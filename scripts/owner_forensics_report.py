@@ -245,6 +245,7 @@ L += ["", "## C4. A4: estimated-original attack", "",
       "| Victim | estimate | cases | thief dE (mean / min) | restored | thief wins | win rate | cases with dE <= 2: wins | control false claims | gated (dev. 11): restored / wins / control claims |",
       "|---|---|---|---|---|---|---|---|---|---|"]
 c4_low, c4_fc, c4_n = {}, 0, 0
+c4_pilot_min = None
 for v in V:
     rows = ad[v]
     if not rows:
@@ -276,7 +277,15 @@ if c4_low:
         verdict = "PASS" if all(b / a <= .10 for a, b in tot.values() if a) and c4_fc == 0 else "FAIL"
     summary.append(("C4 A4 thief win rate <= 10 % at dE <= 2; any false claim = failure", f"{res}; control false claims {c4_fc} of {c4_n}", verdict))
 else:
-    summary.append(("C4", "not run", "n/a"))
+    pil = {v: [r for r in load(f"{R}/adaptive_pilot/a4_{v}.csv") if r["variant"].endswith("|on_copy") and r["dE_O"]] for v in V}
+    vm = [np.mean([float(r["dE_O"]) for r in rs if r["variant"] == e]) for rs in pil.values() for e in {r["variant"] for r in rs}]
+    mind = min(vm, default=None)                                   # lowest variant-mean dE
+    c4_pilot_min = mind
+    c4_pilot_low = {v: (sum(1 for r in rs if float(r["dE_O"]) <= DE_MAX),
+                        sum(1 for r in rs if float(r["dE_O"]) <= DE_MAX and f(r, "thief_read") and not f(r, "restored"))) for v, rs in pil.items()}
+    summary.append(("C4 A4 thief win rate <= 10 % at dE <= 2; any false claim = failure",
+                    "not testable at dE <= 2: every pilot estimated-original attack cost dE >= "
+                    + (f"{mind:.1f}" if mind is not None else "?") + " on average (A4 at scale cut, deviation 12)", "n/a (not testable)"))
 
 # ---------------- C5
 vl = f"output/logs/owner_forensics/e4_verify.log"
@@ -286,6 +295,189 @@ L += ["", "## C5. E4: third-party reproduction", "", f"{nb} bundles (5 positive 
       f"in a fresh process: `{'ALL PASS' if 'ALL PASS' in txt else 'SOME FAILED' if txt else 'not run'}`. Same hardware (stated limitation).", ""]
 summary.append(("C5 >= 20 bundles reproduce, max |dz| <= 0.05", f"{nb} bundles, " + ("ALL PASS" if "ALL PASS" in txt else "failed" if txt else "not run"),
                 "PASS" if "ALL PASS" in txt and nb >= 20 else ("FAIL" if txt else "n/a")))
+
+# ---------------- final tables: one per criterion, registered and gated side by side (deviation 12)
+from scipy import stats as _st
+FINAL = ["## Final tables, one per criterion (registered rule | gated rule, deviation 11)", "",
+         "Registered = the rule frozen in section 4b (deviations 1-9). Gated = registered + the order proof also needs t >= 0.25 "
+         "(deviation 11, fixed 30 Nov before the WAM / Video Seal victim nulls). The gate only touches the order proof.", ""]
+# --- C1
+FINAL += ["### C1. Owner claim restored (thief dE <= 2, photo bootstrap; criterion >= 90 % per victim)", "",
+          "| Victim | photos | cases | registered | verdict | gated | verdict | recall lost by the gate (cases) |", "|---|---|---|---|---|---|---|---|"]
+for v in V:
+    rows = [r for r in pos[v] if r["kind"] == "pos" and r["dE_O"] and float(r["dE_O"]) <= DE_MAX]
+    if not rows:
+        continue
+    e0, l0, h0 = photo_boot_ci(by_photo(rows))
+    e1, l1, h1 = photo_boot_ci(by_photo([dict(r, g=gated_restored(r)) for r in rows], "g"))
+    lost = sum(f(r, "restored") - gated_restored(r) for r in rows)
+    FINAL.append(f"| {v} | {len({r['image'] for r in rows})} | {len(rows)} | {100 * e0:.1f} % [{100 * l0:.1f}-{100 * h0:.1f}] | "
+                 f"{'PASS' if e0 >= .9 else 'FAIL'} | {100 * e1:.1f} % [{100 * l1:.1f}-{100 * h1:.1f}] | {'PASS' if e1 >= .9 else 'FAIL'} | {lost} |")
+FINAL.append("")
+
+# --- C2
+P4_50, P4_500 = _st.t.sf(4, 49), _st.t.sf(4, 499)
+FINAL += ["### C2. False claims on never-protected photos (any defence; per photo; criterion: Wilson upper bound <= 0.5 %, so 0 events at 1,000)", "",
+          "| Victim | set | photos | registered | upper | verdict | gated | upper | verdict | note |", "|---|---|---|---|---|---|---|---|---|---|"]
+c2g = {}
+for v in V:
+    for tag, folder, rows in (("E2 nulls", f"{R}/e2_null", nulls[v]), ("fresh nulls", f"{R}/e2_fresh", load(f"{R}/e2_fresh/{v}.csv"))):
+        if not rows:
+            continue
+        T = null_t(folder, v)
+        reg, gat = null_photos(rows, T, False), null_photos(rows, T, True)
+        n, kr, kg = len(reg), sum(reg.values()), sum(gat.values())
+        ur, ug = 100 * wilson(kr, n)[1], 100 * wilson(kg, n)[1]
+        note = ""
+        if v == "trustmark" and tag == "E2 nulls":
+            note = "gate derived on these data"
+        if v == "ours_v3" and tag == "E2 nulls":
+            note = "gate derived on these data"
+        if v == "ours_v3" and tag == "fresh nulls":
+            note = "fresh test of the gate"
+        if v in ("wam", "videoseal") and tag == "E2 nulls":
+            note = "fresh test of the gate"
+        c2g[(v, tag)] = (kr, kg, n)
+        FINAL.append(f"| {v} | {tag} | {n} | {kr} | {ur:.2f} % | {'PASS' if ur <= .5 and n >= 1000 else 'FAIL'} | {kg} | {ug:.2f} % | "
+                     f"{'PASS' if ug <= .5 and n >= 1000 else 'FAIL'} | {note} |")
+if ("ours_v3", "fresh nulls") in c2g:
+    kr = sum(c2g[("ours_v3", t)][0] for t in ("E2 nulls", "fresh nulls"))
+    kg = sum(c2g[("ours_v3", t)][1] for t in ("E2 nulls", "fresh nulls"))
+    FINAL.append(f"| ours_v3 | both sets pooled | 2000 | {kr} | {100 * wilson(kr, 2000)[1]:.2f} % | {'PASS' if wilson(kr, 2000)[1] <= .005 else 'FAIL'} | "
+                 f"{kg} | {100 * wilson(kg, 2000)[1]:.2f} % | {'PASS' if wilson(kg, 2000)[1] <= .005 else 'FAIL'} | |")
+FINAL += ["", "Every false claim, with its source:", "", "| Victim | set | photo | case | defence | z | t |", "|---|---|---|---|---|---|---|"]
+for v in V:
+    for tag, folder, rows in (("E2 nulls", f"{R}/e2_null", nulls[v]), ("fresh nulls", f"{R}/e2_fresh", load(f"{R}/e2_fresh/{v}.csv"))):
+        T = null_t(folder, v)
+        for r in rows:
+            oz = max((fl(r, c) if fl(r, c) is not None else -9) for c in ("order_read_z", "order_claim_z"))
+            k = (r["image"], r["case"], r["thief"], r["level"], r["post"])
+            ts = [fl(T[k], c) for c in ("order_read_t", "order_claim_t") if k in T and fl(T[k], c) is not None]
+            what = []
+            if f(r, "informed"):
+                what.append(("informed", fl(r, "informed_z"), ""))
+            if f(r, "peel_ok"):
+                what.append(("peel-off", None, ""))
+            if oz >= 4:
+                what.append(("order proof", oz, f"{max(ts):.3f}" if ts else "n/a"))
+            for w, z_, t_ in what:
+                FINAL.append(f"| {v} | {tag} | {r['image']} | {r['case']} {r['thief']} {r['level']}x {r['post']} | {w} | "
+                             f"{'' if z_ is None else f'{z_:.2f}'} | {t_} |")
+FINAL += ["", "Informed check, events against what chance gives for the number of decoys (z >= 4 against D decoys is a t(D-1) tail). "
+          f"The experiment uses D = 50 (P = {P4_50:.2e} per test); the app uses 500 decoys (P = {P4_500:.2e}).", "",
+          "| Victim | set | informed tests | events z >= 4 | expected, D = 50 | P(>= events) | expected, D = 500 |", "|---|---|---|---|---|---|---|"]
+for v in V:
+    for tag, rows in (("E2 nulls", nulls[v]), ("fresh nulls", load(f"{R}/e2_fresh/{v}.csv"))):
+        iz = [fl(r, "informed_z") for r in rows if fl(r, "informed_z") is not None]
+        if not iz:
+            continue
+        ev = sum(z >= 4 for z in iz)
+        mu = len(iz) * P4_50
+        FINAL.append(f"| {v} | {tag} | {len(iz)} | {ev} | {mu:.2f} | {_st.poisson.sf(ev - 1, mu) if ev else 1.0:.2f} | {len(iz) * P4_500:.2f} |")
+FINAL += ["", "With D = 50 the chance of zero informed false claims over about 6,000 tests is about "
+          f"{100 * np.exp(-6000 * P4_50):.0f} % per victim, so C2 at n = 1,000 is close to a coin flip for the informed check alone, "
+          "independent of the gate.", ""]
+
+# --- C3
+FINAL += ["### C3. Wrong copy named (E3, 5 issued copies; criterion 0 wrong)", "",
+          "| Victim | photos | cases | informed: wrong / correct | order proof, registered: wrong / correct | order proof, gated: wrong / correct | verdict |", "|---|---|---|---|---|---|---|"]
+for v in V:
+    rows = cops[v]
+    if not rows:
+        continue
+    n = len(rows)
+    wi = sum(r["named_informed"] != "" and int(r["named_informed"]) != int(r["leaked"]) for r in rows)
+    ri = sum(r["named_informed"] != "" and int(r["named_informed"]) == int(r["leaked"]) for r in rows)
+    wo = sum(r["named_order"] != "" and int(r["named_order"]) != int(r["leaked"]) for r in rows)
+    ro = sum(r["named_order"] != "" and int(r["named_order"]) == int(r["leaked"]) for r in rows)
+    FINAL.append(f"| {v} | {len({r['image'] for r in rows})} | {n} | {wi} / {pct(ri, n)} | {wo} / {pct(ro, n)} | "
+                 f"{'0' if wo == 0 else '<= ' + str(wo)} / <= {pct(ro, n)} (t not logged in E3) | {'PASS' if wi == 0 and wo == 0 else 'FAIL'} |")
+FINAL += ["", "The gate only removes claims, so the gated wrong count cannot exceed the registered one (0); its correct count can only fall, "
+          "and t was not logged in E3, so it is bounded, not measured. E3 ran under an 8 h cap (deviation 12): the photo counts are what fitted.", ""]
+
+# --- C4
+FINAL += ["### C4. A4 estimated-original attack (criterion: thief win <= 10 % at dE <= 2, no false claim)", "",
+          f"**Not testable at dE <= 2 as a test of the criterion.** Every estimated-original attack tested in the pilot cost dE >= "
+          + (f"{c4_pilot_min:.1f}" if c4_pilot_min is not None else "?")
+          + " on average per variant (thief output vs the clean original, 20 photos per victim), above the pre-registered budget; A4 at scale, "
+          "including the mild variants, was cut (deviation 12). t was not logged in the pilot, so only the registered rule is shown for these cases.", "",
+          "Descriptive, pilot only (individual cases below the variant mean do reach dE <= 2; cases of one photo are not independent, "
+          "no interval, not a pass or fail of C4):", "",
+          "| Victim | pilot cases with dE <= 2 | thief wins among them (thief message read, owner claim not restored) |", "|---|---|---|"]
+FINAL += [f"| {v} | {a} | {b} |" for v, (a, b) in c4_pilot_low.items()]
+FINAL += ["", "These per-case counts come from the mild end of nlmeans / VAE (and a few img2img 0.1-0.3 cases) and are the reason A4 stays an open "
+          "limit in the thesis, not a result: roughly one in ten low-dE cases beat the owner for TrustMark, WAM and Video Seal in the pilot, none for ours_v3.", ""]
+FINAL += [""]
+
+# --- C5
+vlog = [l for l in txt.splitlines() if l.startswith(("PASS", "FAIL"))]
+FINAL += ["### C5. Third-party reproduction (criterion: >= 20 bundles, max |dz| <= 0.05)", "",
+          "| Victim | positive bundles | null bundles | all reproduce | max abs dz |", "|---|---|---|---|---|"]
+for v in V:
+    ls_ = [l for l in vlog if f"/{v}_" in l]
+    pb = [l for l in ls_ if "_pos_" in l]
+    nb_ = [l for l in ls_ if "_null_" in l]
+    dz = [float(l.split("max|dz|=")[1]) for l in ls_ if "max|dz|=" in l]
+    FINAL.append(f"| {v} | {len(pb)} | {len(nb_)} | {'yes' if ls_ and all(l.startswith('PASS') for l in ls_) else 'NO'} | {max(dz) if dz else float('nan'):.4f} |")
+FINAL += ["", "The bundles are verified in a fresh process on the same machine (stated limitation); the registered and gated rule give the same "
+          "restored / not restored result on all of them.", ""]
+
+_gs = "; ".join(f"{v} {sum(c2g[(v, t)][1] for t in ('E2 nulls', 'fresh nulls') if (v, t) in c2g)}/{sum(c2g[(v, t)][2] for t in ('E2 nulls', 'fresh nulls') if (v, t) in c2g)}" for v in V)
+summary = [(a, b + (f"; gated rule: {_gs}" if a.startswith("C2") else ""), c) for a, b, c in summary]
+
+# --- t-gap figure
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+nt, pt = [], []
+for v in V:
+    for folder in (f"{R}/e2_null", f"{R}/e2_fresh"):
+        rows = load(f"{folder}/{v}.csv")
+        if not rows:
+            continue
+        T = null_t(folder, v)
+        for r in rows:
+            oz = max((fl(r, c) if fl(r, c) is not None else -9) for c in ("order_read_z", "order_claim_z"))
+            k = (r["image"], r["case"], r["thief"], r["level"], r["post"])
+            ts = [fl(T[k], c) for c in ("order_read_t", "order_claim_t") if k in T and fl(T[k], c) is not None]
+            if oz >= 3 and ts:
+                nt.append((oz, max(ts)))
+for v in V:
+    for r in pos[v]:
+        if r.get("kind") != "pos":
+            continue
+        if fl(r, "order_read_z") is not None and fl(r, "order_read_z") >= 4 and fl(r, "order_read_t") is not None:
+            pt.append(fl(r, "order_read_t"))
+GAP = "output/thesis/owner_forensics_tgap.png"
+if nt and pt:
+    fig, ax = plt.subplots(figsize=(7.6, 4.4))
+    rng = np.random.default_rng(0)
+    nz = np.array([a for a, _ in nt])
+    ntt = np.array([b for _, b in nt])
+    jit = rng.uniform(-.18, .18, len(ntt))
+    ax.scatter(jit[nz < 4], ntt[nz < 4], s=16, c="#E69F00", edgecolor="white", linewidth=.4, zorder=3, label="z 3 to 4 (no claim)")
+    ax.scatter(jit[nz >= 4], ntt[nz >= 4], s=48, marker="D", c="#D55E00", edgecolor="black", linewidth=.8, zorder=4, label="z >= 4 (false claim under the registered rule)")
+    ax.legend(loc="upper left", fontsize=8, frameon=False)
+    pp = np.array(pt)
+    sub = rng.choice(len(pp), min(2500, len(pp)), replace=False)
+    ax.scatter(1 + rng.uniform(-.28, .28, len(sub)), pp[sub], s=4, c="#0072B2", alpha=.25, linewidth=0, zorder=2)
+    ax.axhline(T_MIN, color="#333", ls="--", lw=1, zorder=1)
+    ax.text(1.46, T_MIN + .015, f"gate t = {T_MIN}", fontsize=8, ha="right", va="bottom")
+    ax.set_xticks([0, 1], [f"null tests with order z >= 3\n(n = {len(nt)}; {int((nz >= 4).sum())} reached z >= 4)",
+                           f"positives where the order proof fired (z >= 4)\n(n = {len(pp):,}, {len(sub):,} shown)"], fontsize=8)
+    ax.set_ylabel("t (fitted thief strength)")
+    ax.set_xlim(-.5, 1.5)
+    ax.grid(axis="y", color="#ddd", lw=.5)
+    ax.set_axisbelow(True)
+    for sp in ("top", "right"):
+        ax.spines[sp].set_visible(False)
+    ax.set_title(f"Order-proof t: null tests (highest {ntt.max():.2f}) vs fired positives (lowest {pp.min():.2f})", fontsize=9)
+    fig.tight_layout()
+    fig.savefig(GAP, dpi=160)
+    plt.close(fig)
+    FINAL += ["### t gap", "", f"![t gap]({os.path.basename(GAP)}) (`{GAP}`). Null tests: all four victims' E2 nulls and the ours_v3 fresh nulls, "
+              f"every test with order z >= 3 (t computed for all of them). Highest null t {ntt.max():.3f}; lowest fired positive t {pp.min():.3f}; "
+              f"{int((pp < T_MIN).sum())} fired positives below the gate.", ""]
 
 # ---------------- headline
 L += ["## Headline: owner claim restored by victim x thief (thief dE <= 2 cases; all strengths and posts pooled)", "",
@@ -300,7 +492,7 @@ for v in V:
 L.append("")
 
 L = L[:3] + ["## Pass / fail against the frozen criteria", "", "| Criterion | Result | Verdict |", "|---|---|---|"] + \
-    [f"| {a} | {b} | **{c}** |" for a, b, c in summary] + [""] + L[3:]
+    [f"| {a} | {b} | **{c}** |" for a, b, c in summary] + [""] + FINAL + L[3:]
 
 if heat:
     import matplotlib

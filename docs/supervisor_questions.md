@@ -949,3 +949,17 @@ Data: `data/real_world` (git-ignored), 20 products (10 own + 10 ABO) x one captu
   against the listing HTML (`listing_03.html` -> `v3_06.png`, `listing_12.html` -> `v3_13.png`). Both were traced in all four other types.
 - Limits: one device and one session; the 20 products and 10 controls repeat across types (types are not independent); angled phone
   photos, Instagram and print were not captured.
+
+## Meeting 4 — owner-side forensics against re-watermarking (2026-12-08; `output/thesis/owner_forensics.md`, `docs/research_plan.md` §4b)
+- Setup: victim = owner's system (ours v3, TrustMark, WAM, Video Seal), thief = any of the four re-marking the owner's copy (1/1.5/2/3x, clean or
+  JPEG 70); positives 150 photos per victim, nulls 1,000 per victim, fresh nulls 1,000 (ours), E3 five issued copies, E4 32 reproduction bundles.
+- C1 (restored at thief dE <= 2, >= 90 %): PASS for all four: ours 99.9 %, TrustMark 99.0 %, WAM 97.6 %, Video Seal 100 %.
+- C2 (false claims, Wilson upper <= 0.5 %): FAIL as registered. Events: ours 3/1000 + 1/1000 fresh, TrustMark 2, WAM 1, Video Seal 1.
+  Six are order-proof events where the thief marked the clean original (t between -0.01 and 0.09); two are informed-check events (z 4.08, 4.26),
+  expected 0.64 per victim for 50 decoys (the app uses 500).
+- Deviation 11 (t >= 0.25 gate on the order proof, fixed before the WAM / Video Seal nulls): 0 positives lost; fired positives t >= 0.39 (5th pct
+  0.6-0.8), null tests z >= 3 t <= 0.13. Gated C2: ours 0/2000 (fresh 0/1000), TrustMark 0/1000 (gate derived on these data), WAM and Video Seal 1/1000 each.
+- C3 (wrong copy): 0 in all four victims; C5: 32/32 bundles reproduce (same machine); C4: not testable at dE <= 2 (variant-mean dE >= 2.75; A4 at
+  scale cut, deviation 12); pilot cases at dE <= 2: thief wins ours 0/72, TrustMark 11/100, WAM 4/39, Video Seal 12/106 (descriptive).
+- Open: informed-check events (needs 500 decoys, not run at scale); A1/A2 at scale not run (pilot results stand); A3/A5/A6 not run.
+
