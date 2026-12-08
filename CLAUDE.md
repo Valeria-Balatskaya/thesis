@@ -329,7 +329,7 @@ defences = informed check (D=50 decoys, z>=4), peel-off, order proof (t = fitted
 - **C3 PASS**: wrong copy 0 in E3 (61-90 photos per victim, 8 h cap). **C5 PASS**: 32 bundles reproduce, max |dz| 0 (same machine).
 - **C4 not testable at dE<=2**: variant-mean dE of every pilot estimated-original attack >= 2.75; A4 at scale cut (deviation 12). Pilot cases with
   dE<=2 are descriptive: thief wins ours 0/72, TrustMark 11/100, WAM 4/39, Video Seal 12/106 - an open limit.
-- Reproduce: `bash scripts/reproduce_all.sh` does NOT yet include these runs (E2 took ~14 days of wall-clock: nulls 4 x ~25 h, positives ~35 h, fresh 20 h).
+- `scripts/reproduce_all.sh` does not include the owner-forensics chain yet; run `scripts/chain_e2.py` (timings in `output/logs/owner_forensics/status.txt`: nulls about 25 h per victim, positives 8-10 h per victim, fresh nulls 20 h).
 
 ## Working rules learned the hard way
 - The user runs the app on port 8000 with their own data in `app/data/`. Never delete or
